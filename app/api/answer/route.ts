@@ -1,5 +1,5 @@
 // Generates an answer from retrieved passages. Works with OpenAI or Anthropic if a key is set;
-// otherwise returns { mode: "extractive" } and the client shows the cited passages directly.
+// Respects OPENAI_BASE_URL / ANTHROPIC_BASE_URL (e.g. Netlify AI Gateway). On any failure or no key it returns { mode: "extractive" } and the client shows the cited passages directly.
 type Source = { n: number; doc: string; page: number; text: string };
 
 const SYSTEM =
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 
   try {
     if (process.env.OPENAI_API_KEY) {
-      const r = await fetch("https://api.openai.com/v1/chat/completions", {
+      const r = await fetch(`${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
         body: JSON.stringify({
@@ -23,10 +23,11 @@ export async function POST(req: Request) {
         }),
       });
       const j = await r.json();
-      return Response.json({ mode: "openai", answer: j.choices?.[0]?.message?.content ?? j.error?.message });
+      const answer = j.choices?.[0]?.message?.content;
+      if (answer) return Response.json({ mode: "openai", answer });
     }
     if (process.env.ANTHROPIC_API_KEY) {
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
+      const r = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -41,10 +42,11 @@ export async function POST(req: Request) {
         }),
       });
       const j = await r.json();
-      return Response.json({ mode: "anthropic", answer: j.content?.[0]?.text ?? j.error?.message });
+      const answer = j.content?.[0]?.text;
+      if (answer) return Response.json({ mode: "anthropic", answer });
     }
-  } catch (e) {
-    return Response.json({ mode: "error", answer: String(e) }, { status: 500 });
+  } catch {
+    // fall through to extractive mode
   }
   return Response.json({ mode: "extractive" });
 }
