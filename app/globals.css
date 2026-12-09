@@ -1,0 +1,3 @@
+@import "tailwindcss";
+body { @apply bg-slate-50 text-slate-900; }
+mark { @apply bg-amber-200 rounded px-0.5; }
